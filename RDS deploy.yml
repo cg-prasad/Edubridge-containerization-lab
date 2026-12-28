@@ -1,0 +1,76 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >
+  Deploy a single-instance Free Tier eligible Amazon RDS MySQL Community Edition (8.4 LTS)
+  database with default 'admin' user, existing Security Group selection, and auto-generated
+  password stored in AWS Secrets Manager.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: Select the VPC where the RDS MySQL instance will be deployed.
+
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: >
+      Select at least TWO subnets in different Availability Zones within the chosen VPC
+      (required by AWS for an RDS DB Subnet Group, even for a single-AZ instance).
+
+  SecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: >
+      Select an existing Security Group in the same VPC to attach to the RDS instance
+      (ensure it allows inbound TCP port 3306 from your application or client).
+
+  DBName:
+    Type: String
+    Description: The name of the initial MySQL database to create (alphanumeric/underscores, 1-64 chars).
+    AllowedPattern: '^[a-zA-Z][a-zA-Z0-9_]*$'
+    MinLength: 1
+    MaxLength: 64
+    ConstraintDescription: Must begin with a letter and contain only alphanumeric characters or underscores.
+
+Resources:
+  RDSSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Subnet group for single-instance Free Tier MySQL Community Edition
+      SubnetIds: !Ref SubnetIds
+
+  RDSInstance:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBName: !Ref DBName
+      Engine: mysql
+      # MySQL 8.4 LTS avoids RDS Extended Support charges
+      EngineVersion: '8.4'
+      LicenseModel: general-public-license
+      DBInstanceClass: db.t4g.micro
+      AllocatedStorage: '20'
+      StorageType: gp2
+      MultiAZ: false
+      PubliclyAccessible: false
+      MasterUsername: admin
+      # Auto-generates password and stores it in AWS Secrets Manager for standard password login
+      ManageMasterUserPassword: true
+      EnableIAMDatabaseAuthentication: false
+      DBSubnetGroupName: !Ref RDSSubnetGroup
+      VPCSecurityGroups:
+        - !Ref SecurityGroupId
+      BackupRetentionPeriod: 1
+      StorageEncrypted: true
+      AutoMinorVersionUpgrade: true
+
+Outputs:
+  DBEndpointAddress:
+    Description: Connection endpoint for the MySQL Community RDS instance
+    Value: !GetAtt RDSInstance.Endpoint.Address
+
+  DBEndpointPort:
+    Description: Port number for the MySQL Community RDS instance
+    Value: !GetAtt RDSInstance.Endpoint.Port
+
+  MasterUserSecretArn:
+    Description: ARN of the Secrets Manager secret holding the auto-generated password for 'admin'
+    Value: !GetAtt RDSInstance.MasterUserSecret.SecretArn
