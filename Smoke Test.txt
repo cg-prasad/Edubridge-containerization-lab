@@ -1,0 +1,3 @@
+docker run --rm employee-directory-app:latest python -c "import boto3, flask, pymysql, gunicorn; print('Imports OK')"
+
+docker run --rm employee-directory-app:latest gunicorn --version
